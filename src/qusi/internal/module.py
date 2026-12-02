@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import copy
-from typing import Any
+from typing import Any, cast
 
 import torch
 from lightning import LightningModule
@@ -23,15 +23,6 @@ class MetricGroup(Module):
         self.loss_metric: Module = loss_metric
         self.state_based_logging_metrics: ModuleList = state_based_logging_metrics
         self.functional_logging_metrics: ModuleList = functional_logging_metrics
-        # Lightning requires tensors be registered to be automatically moved between devices.
-        # Then we assign it to itself to force IDE resolution.
-        self.register_buffer('loss_cycle_total', tensor(0, dtype=torch.float32))
-        self.loss_cycle_total: Tensor = self.loss_cycle_total
-        self.register_buffer('steps_run_in_phase', tensor(0, dtype=torch.int64))
-        self.steps_run_in_phase: Tensor = self.steps_run_in_phase
-        self.register_buffer('functional_logging_metric_cycle_totals',
-                             torch.zeros(len(self.functional_logging_metrics), dtype=torch.float32))
-        self.functional_logging_metric_cycle_totals: Tensor = self.functional_logging_metric_cycle_totals
 
     @classmethod
     def new(
@@ -87,7 +78,7 @@ class QusiLightningModule(LightningModule):
         self.model: Module = model
         self._optimizer: Optimizer = optimizer
         self.train_metric_group: MetricGroup = train_metric_group
-        self.validation_metric_groups: ModuleList | list[MetricGroup] = validation_metric_groups
+        self.validation_metric_groups: ModuleList[MetricGroup] = validation_metric_groups
         # Lightning requires tensors are registered to be automatically moved between devices.
         # Then we assign it to itself to force IDE resolution.
         # `cycle` is incremented and logged during the train epoch start, so it needs to start at -1.
@@ -105,54 +96,40 @@ class QusiLightningModule(LightningModule):
     def training_step(self, batch: tuple[Any, Any], batch_index: int) -> STEP_OUTPUT:
         return self.compute_loss_and_metrics(batch, self.train_metric_group)
 
-    def compute_loss_and_metrics(self, batch: tuple[Any, Any], metric_group: MetricGroup):
+    def compute_loss_and_metrics(self, batch: tuple[Any, Any], metric_group: MetricGroup,
+                                 logging_name_prefix: str = ''):
         inputs, target = batch
         predicted = self(inputs)
         loss = metric_group.loss_metric(predicted, target)
-        metric_group.loss_cycle_total += loss
+        self.log(logging_name_prefix + 'loss', loss.detach(), on_step=False, on_epoch=True,
+                 sync_dist=True, prog_bar=True)
         for state_based_logging_metric in metric_group.state_based_logging_metrics:
             state_based_logging_metric(predicted, target)
-        for functional_logging_metric_index, functional_logging_metric in enumerate(
-                metric_group.functional_logging_metrics):
-            functional_logging_metric_value = functional_logging_metric(predicted, target)
-            metric_group.functional_logging_metric_cycle_totals[
-                functional_logging_metric_index] += functional_logging_metric_value
-        metric_group.steps_run_in_phase += 1
+        for metric in metric_group.functional_logging_metrics:
+            self.log(logging_name_prefix + get_metric_name(metric), metric(predicted, target),
+                     on_step=False, on_epoch=True, sync_dist=True)
         return loss
 
     def on_train_epoch_end(self) -> None:
         self.log_loss_and_metrics(self.train_metric_group, logging_name_prefix='')
 
     def log_loss_and_metrics(self, metric_group: MetricGroup, logging_name_prefix: str = ''):
-        mean_cycle_loss = metric_group.loss_cycle_total / metric_group.steps_run_in_phase
-        self.log(name=logging_name_prefix + 'loss',
-                 value=mean_cycle_loss, sync_dist=True, on_step=False,
-                 on_epoch=True, prog_bar=True)
         self.log(name='cycle', value=self.cycle, reduce_fx=torch.max, rank_zero_only=True, on_step=False, on_epoch=True)
-        for state_based_logging_metric in metric_group.state_based_logging_metrics:
+        metric: Metric
+        for metric in metric_group.state_based_logging_metrics:
+            state_based_logging_metric = metric
             state_based_logging_metric_name = get_metric_name(state_based_logging_metric)
             self.log(name=logging_name_prefix + state_based_logging_metric_name,
                      value=state_based_logging_metric.compute(), sync_dist=True, on_step=False, on_epoch=True)
             state_based_logging_metric.reset()
-        for functional_logging_metric_index, functional_logging_metric in enumerate(
-                metric_group.functional_logging_metrics):
-            functional_logging_metric_name = get_metric_name(functional_logging_metric)
-            functional_logging_metric_cycle_total = float(metric_group.functional_logging_metric_cycle_totals[
-                                                              functional_logging_metric_index])
-
-            functional_logging_metric_cycle_mean = functional_logging_metric_cycle_total / metric_group.steps_run_in_phase
-            self.log(name=logging_name_prefix + functional_logging_metric_name,
-                     value=functional_logging_metric_cycle_mean,
-                     sync_dist=True, on_step=False, on_epoch=True)
-        metric_group.loss_cycle_total.zero_()
-        metric_group.steps_run_in_phase.zero_()
-        metric_group.functional_logging_metric_cycle_totals.zero_()
 
     def validation_step(self, batch: tuple[Any, Any], batch_index: int) -> STEP_OUTPUT:
-        return self.compute_loss_and_metrics(batch, self.validation_metric_groups[0])
+        metric_group = cast(MetricGroup, self.validation_metric_groups[0])
+        return self.compute_loss_and_metrics(batch, metric_group, logging_name_prefix='val_')
 
     def on_validation_epoch_end(self) -> None:
-        self.log_loss_and_metrics(self.validation_metric_groups[0], logging_name_prefix='val_')
+        metric_group = cast(MetricGroup, self.validation_metric_groups[0])
+        self.log_loss_and_metrics(metric_group, logging_name_prefix='val_')
 
     def configure_optimizers(self):
         return self._optimizer
