@@ -31,10 +31,12 @@ def ensure_torchrun_environment_variables() -> None:
 
 
 def get_world_size() -> int:
+    ensure_torchrun_environment_variables()
     return int(os.environ['WORLD_SIZE'])
 
 
 def get_world_rank() -> int:
+    ensure_torchrun_environment_variables()
     return int(os.environ['RANK'])
 
 
