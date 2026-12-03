@@ -57,9 +57,7 @@ def normalize_tensor_by_modified_z_score(tensor: Tensor) -> Tensor:
     absolute_deviation_from_median = torch.abs(deviation_from_median)
     median_absolute_deviation_from_median = torch.median(absolute_deviation_from_median)
     if median_absolute_deviation_from_median != 0:
-        modified_z_score = (
-                0.6745 * deviation_from_median / median_absolute_deviation_from_median
-        )
+        modified_z_score = 0.6745 * deviation_from_median / median_absolute_deviation_from_median
     else:
         modified_z_score = torch.zeros_like(tensor)
     return modified_z_score
