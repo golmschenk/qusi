@@ -138,7 +138,7 @@ class Haydros(Module):
         instance = cls(input_length=input_length, end_module=end_module)
         return instance
 
-    def determine_block_pooling_sizes_and_dense_size(self) -> (list[int], int):
+    def determine_block_pooling_sizes_and_dense_size(self) -> tuple[list[int], int]:
         number_of_pooling_blocks = 9
         pooling_sizes = [1] * number_of_pooling_blocks
         max_dense_final_layer_features = 10
@@ -192,12 +192,8 @@ class LightCurveNetworkBlock(Module):
                 self.batch_normalization = BatchNorm1d(num_features=output_channels)
             else:
                 if length is None:
-                    ValueError(
-                        "Non-spatial batch normalization requires a specified length."
-                    )
-                self.batch_normalization = BatchNorm1d(
-                    num_features=output_channels * length
-                )
+                    raise ValueError('Non-spatial batch normalization requires a specified length.')
+                self.batch_normalization = BatchNorm1d(num_features=output_channels * length)
         else:
             self.batch_normalization = None
 
@@ -211,7 +207,7 @@ class LightCurveNetworkBlock(Module):
         if self.batch_normalization is not None:
             if not self.spatial:
                 old_shape = x.shape
-                x = torch.reshape(x, [-1, torch.prod(torch.tensor(old_shape[1:]))])
+                x = torch.reshape(x, [-1, math.prod(old_shape[1:])])
                 x = self.batch_normalization(x)
                 x = torch.reshape(x, old_shape)
             else:
