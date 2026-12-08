@@ -43,9 +43,7 @@ class TessTarget:
             if pd.notna(gaia_source_id_string):
                 target.radius = target.get_radius_from_gaia(int(gaia_source_id_string))
         target.mass = tic_row["mass"]
-        # noinspection SpellCheckingInspection
         target.magnitude = tic_row["Tmag"]
-        # noinspection SpellCheckingInspection
         target.contamination_ratio = tic_row["contratio"]
         return target
 
