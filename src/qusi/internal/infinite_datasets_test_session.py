@@ -4,7 +4,7 @@ from torch.utils.data import DataLoader
 import torch
 
 from qusi.internal.light_curve_dataset import LightCurveDataset
-from qusi.internal.training_session import update_logging_metrics, get_cycle_metric_values
+from qusi.internal.metric_logging import update_logging_metrics, get_cycle_metric_values
 
 
 def run_infinite_datasets_test_session(test_datasets: list[LightCurveDataset], model: Module,

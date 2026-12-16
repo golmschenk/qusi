@@ -20,4 +20,3 @@ __all__ = [
     'TrainingSystemConfiguration',
     'run_training_session',
 ]
-
