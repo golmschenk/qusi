@@ -91,11 +91,9 @@ def run_training_session(
         devices=int(os.environ['LOCAL_WORLD_SIZE']),
         logger=loggers,
         callbacks=[ProgressBar(refresh_rate=progress_refresh_rate)],
+        gradient_clip_algorithm='local_norm',
+        gradient_clip_val=hyperparameter_configuration.norm_based_gradient_clip
     )
-    # TODO: Not a fan of needing to magically pass the process number to the datasets here.
-    for training_dataset in training_datasets:
-        training_dataset.global_rank = trainer.global_rank
-        training_dataset.world_size = trainer.world_size
 
     training_datasets = [InfiniteWrappedDataset.new(training_dataset) for training_dataset in training_datasets]
     validation_datasets = [InfiniteWrappedDataset.new(validation_dataset) for validation_dataset in validation_datasets]

@@ -133,3 +133,19 @@ class QusiLightningModule(LightningModule):
 
     def configure_optimizers(self):
         return self._optimizer
+
+    def configure_gradient_clipping(
+            self,
+            optimizer: Optimizer,
+            gradient_clip_val: float | None = None,
+            gradient_clip_algorithm: str | None = None,
+    ) -> None:
+        if gradient_clip_algorithm == 'local_norm':
+            if not isinstance(gradient_clip_val, (int, float)):
+                raise ValueError(f'`gradient_clip_val` must be a number when `gradient_clip_algorithm` is '
+                                 f'`local_norm`. Found `{gradient_clip_val}`')
+            for parameter in self.model.parameters():
+                torch.nn.utils.clip_grad_norm_(parameter, max_norm=gradient_clip_val)
+        else:
+            super().configure_gradient_clipping(optimizer=optimizer, gradient_clip_val=gradient_clip_val,
+                                                gradient_clip_algorithm=gradient_clip_algorithm)
