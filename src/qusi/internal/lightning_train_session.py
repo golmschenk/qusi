@@ -13,6 +13,8 @@ from torch.optim import Optimizer
 from torch.utils.data import DataLoader, Dataset
 from torchmetrics.classification import BinaryAccuracy, BinaryAUROC
 
+from qusi.internal.infinite_wrapped_dataset import InfiniteWrappedDataset
+from qusi.internal.persistent_iterator_data_loader import PersistentIteratorDataLoader
 from qusi.internal.distributed import ensure_torchrun_environment_variables
 from qusi.internal.light_curve_dataset import InterleavedDataset
 from qusi.internal.logging import set_up_default_logger
@@ -95,6 +97,9 @@ def run_training_session(
         training_dataset.global_rank = trainer.global_rank
         training_dataset.world_size = trainer.world_size
 
+    training_datasets = [InfiniteWrappedDataset.new(training_dataset) for training_dataset in training_datasets]
+    validation_datasets = [InfiniteWrappedDataset.new(validation_dataset) for validation_dataset in validation_datasets]
+
     training_dataset = InterleavedDataset.new(*training_datasets)
     workers_per_dataloader = system_configuration.preprocessing_processes_per_train_process
 
@@ -120,7 +125,7 @@ def run_training_session(
     else:
         prefetch_factor = 10
         persistent_workers = True
-    training_dataloader = DataLoader(
+    training_dataloader = PersistentIteratorDataLoader(
         training_dataset,
         batch_size=hyperparameter_configuration.local_batch_size,
         pin_memory=True,
@@ -130,7 +135,7 @@ def run_training_session(
     )
     validation_dataloaders: list[DataLoader] = []
     for validation_dataset in validation_datasets:
-        validation_dataloader = DataLoader(
+        validation_dataloader = PersistentIteratorDataLoader(
             validation_dataset,
             batch_size=hyperparameter_configuration.local_batch_size,
             pin_memory=True,

@@ -296,6 +296,7 @@ class LightCurveCollectionType(Enum):
 
 class InterleavedDataset(IterableDataset):
     def __init__(self, *datasets: IterableDataset):
+        super().__init__()
         self.datasets: tuple[IterableDataset, ...] = datasets
 
     @classmethod
