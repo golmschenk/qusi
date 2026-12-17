@@ -112,20 +112,4 @@ exclude_lines = [
     "if TYPE_CHECKING:",
 ]
 
-[tool.ruff]
-extend-exclude = ["examples"]
-
-[tool.ruff.lint]
-ignore = [
-    "RET504", # Subjective but, naming the returned value often seems to help readability.
-    "SIM108", # Subjective but, ternary operators are often too confusing.
-    # We don't expect use cases of the frame to need to worry about security issues.
-    "S608",
-    "S301",
-    "S311",
-    "EM102", # The improved source readability is worth the loss in readibility of the traceback in my opinion.
-    "TRY003", # Disabling EM102 makes this rule trigger in areas it shouldn't.
-    "G004", # The improved source readability is worth the extra string evaluation cost in my opinion.
-    "N812", # Bokeh uses lowercase for its figure class, and not changing that messes with other conventions.
-]
 isort.known-first-party = ["qusi", "ramjet"]
