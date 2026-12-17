@@ -53,7 +53,7 @@ def run_training_session(
     :param logging_configuration: The configuration of the logging.
     """
     if hyperparameter_configuration is None:
-        hyperparameter_configuration:TrainingHyperparameterConfiguration = TrainingHyperparameterConfiguration.new()
+        hyperparameter_configuration: TrainingHyperparameterConfiguration = TrainingHyperparameterConfiguration.new()
     if system_configuration is None:
         system_configuration: TrainingSystemConfiguration = TrainingSystemConfiguration.new()
     if loss_metric is None:
@@ -75,7 +75,7 @@ def run_training_session(
         session_name = f'{datetime.datetime.now():%Y_%m_%d_%H_%M_%S}'
     sessions_directory_path.mkdir(exist_ok=True, parents=True)
     wandb_logger = WandbLogger(save_dir=sessions_directory_path, name=session_name, version='',
-                         project=logging_configuration.wandb_project, entity=logging_configuration.wandb_entity)
+                               project=logging_configuration.wandb_project, entity=logging_configuration.wandb_entity)
     wandb_logger.log_hyperparams(logging_configuration.additional_log_dictionary)
     loggers = [CSVLogger(save_dir=sessions_directory_path, name=session_name, version=''), wandb_logger]
 
@@ -91,8 +91,6 @@ def run_training_session(
         devices=int(os.environ['LOCAL_WORLD_SIZE']),
         logger=loggers,
         callbacks=[ProgressBar(refresh_rate=progress_refresh_rate)],
-        gradient_clip_algorithm='local_norm',
-        gradient_clip_val=hyperparameter_configuration.norm_based_gradient_clip
     )
 
     training_datasets = [InfiniteWrappedDataset.new(training_dataset) for training_dataset in training_datasets]
@@ -143,6 +141,8 @@ def run_training_session(
         )
         validation_dataloaders.append(validation_dataloader)
 
-    lightning_model = QusiLightningModule.new(model=model, optimizer=optimizer, loss_metric=loss_metric,
-                                              logging_metrics=logging_metrics)
+    lightning_model = QusiLightningModule.new(
+        model=model, optimizer=optimizer, loss_metric=loss_metric,
+        logging_metrics=logging_metrics,
+        norm_based_gradient_clip=hyperparameter_configuration.norm_based_gradient_clip)
     trainer.fit(model=lightning_model, train_dataloaders=training_dataloader, val_dataloaders=validation_dataloaders)

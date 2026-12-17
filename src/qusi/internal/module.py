@@ -47,6 +47,7 @@ class QusiLightningModule(LightningModule):
             optimizer: Optimizer | None = None,
             loss_metric: Module | None = None,
             logging_metrics: list[Module] | None = None,
+            norm_based_gradient_clip: float | None = None,
     ) -> Self:
         if optimizer is None:
             optimizer = AdamW(model.parameters())
@@ -64,7 +65,8 @@ class QusiLightningModule(LightningModule):
         train_metric_group = MetricGroup.new(loss_metric, state_based_logging_metrics, functional_logging_metrics)
         validation_metric_group = MetricGroup.new(loss_metric, state_based_logging_metrics, functional_logging_metrics)
         instance = cls(model=model, optimizer=optimizer, train_metric_group=train_metric_group,
-                       validation_metric_groups=ModuleList([validation_metric_group]))
+                       validation_metric_groups=ModuleList([validation_metric_group]),
+                       norm_based_gradient_clip=norm_based_gradient_clip)
         return instance
 
     def __init__(
@@ -73,6 +75,7 @@ class QusiLightningModule(LightningModule):
             optimizer: Optimizer,
             train_metric_group: MetricGroup,
             validation_metric_groups: ModuleList,
+            norm_based_gradient_clip: float | None,
     ):
         super().__init__()
         self.model: Module = model
@@ -84,6 +87,7 @@ class QusiLightningModule(LightningModule):
         # `cycle` is incremented and logged during the train epoch start, so it needs to start at -1.
         self.register_buffer('cycle', tensor(-1, dtype=torch.int64))
         self.cycle: Tensor = self.cycle
+        self.norm_based_gradient_clip: float | None = norm_based_gradient_clip
 
     def forward(self, inputs: Any) -> Any:
         return self.model(inputs)
@@ -140,12 +144,6 @@ class QusiLightningModule(LightningModule):
             gradient_clip_val: float | None = None,
             gradient_clip_algorithm: str | None = None,
     ) -> None:
-        if gradient_clip_algorithm == 'local_norm':
-            if not isinstance(gradient_clip_val, (int, float)):
-                raise ValueError(f'`gradient_clip_val` must be a number when `gradient_clip_algorithm` is '
-                                 f'`local_norm`. Found `{gradient_clip_val}`')
+        if self.norm_based_gradient_clip is not None:
             for parameter in self.model.parameters():
-                torch.nn.utils.clip_grad_norm_(parameter, max_norm=gradient_clip_val)
-        else:
-            super().configure_gradient_clipping(optimizer=optimizer, gradient_clip_val=gradient_clip_val,
-                                                gradient_clip_algorithm=gradient_clip_algorithm)
+                torch.nn.utils.clip_grad_norm_(parameter, max_norm=self.norm_based_gradient_clip)

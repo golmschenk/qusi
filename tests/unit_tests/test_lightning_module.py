@@ -21,8 +21,7 @@ class MockFunctionalMetric(Mock, Module):
 def create_fake_qusi_lightning_module() -> QusiLightningModule:
     qusi_lightning_module_mock = QusiLightningModule(
         model=Mock(return_value=torch.tensor([1])), optimizer=Mock(), train_metric_group=Mock(),
-        validation_metric_groups=[Mock()]
-    )
+        validation_metric_groups=ModuleList(), norm_based_gradient_clip=1.0)
     return qusi_lightning_module_mock
 
 
